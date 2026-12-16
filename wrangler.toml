@@ -1,0 +1,28 @@
+name = "vertragsmanager"
+main = "worker/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+AUTH_URL = "https://auth.imantas.de"
+APP_URL = "https://contracts.imantas.de"
+REMINDER_FROM = "Vertragsmanager <vertraege@imantas.de>"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vertragsmanager-db"
+database_id = "replace-with-your-d1-database-id"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "DOCUMENTS"
+bucket_name = "vertragsmanager-documents"
+
+[triggers]
+crons = ["0 7 * * *"]
+

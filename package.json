@@ -1,0 +1,36 @@
+{
+  "name": "vertragsmanager",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "vite",
+    "dev:worker": "wrangler dev --local",
+    "build": "tsc -p tsconfig.web.json && vite build",
+    "typecheck": "tsc -p tsconfig.web.json && tsc -p tsconfig.worker.json",
+    "db:migrate": "wrangler d1 migrations apply vertragsmanager-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply vertragsmanager-db --remote",
+    "deploy": "pnpm build && wrangler deploy"
+  },
+  "dependencies": {
+    "@desrius/app-shell": "^0.1.1",
+    "@desrius/auth-client": "^0.1.0",
+    "@desrius/auth-server": "^0.1.0",
+    "@desrius/design-tokens": "^0.1.0",
+    "hono": "^4.11.1",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "zod": "^4.3.5"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.2",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.0",
+    "wrangler": "^4.54.0"
+  }
+}
+

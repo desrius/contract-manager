@@ -1,0 +1,6 @@
+AUTH_URL=http://localhost:8788
+APP_URL=http://localhost:5173
+REMINDER_FROM=Vertragsmanager <vertraege@imantas.de>
+# Set only in the local Wrangler secret store or Cloudflare dashboard:
+# RESEND_API_KEY=re_...
+
