@@ -14,7 +14,7 @@
     "deploy": "pnpm build && wrangler deploy"
   },
   "dependencies": {
-    "@desrius/app-shell": "^0.1.1",
+    "@desrius/app-shell": "^0.1.2",
     "@desrius/auth-client": "^0.1.0",
     "@desrius/auth-server": "^0.1.0",
     "@desrius/design-tokens": "^0.1.0",

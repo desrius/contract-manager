@@ -92,7 +92,7 @@ function ContractManager({ user }: { user: { name: string; email: string } }) {
 
   return (
     <AppShell
-      appId="home"
+      appId="contracts"
       appName="Vertragsmanager"
       accountName={user.name}
       navigation={[{ label: "Übersicht", href: "#uebersicht" }, { label: "Verträge", href: "#vertraege" }]}
