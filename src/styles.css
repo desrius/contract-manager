@@ -151,6 +151,35 @@ label > span:first-child:not(.sr-only) { display: block; margin-bottom: 7px; col
 .cost strong, .deadline strong { font-size: .86rem; }
 .deadline.urgent strong { color: var(--orange); }
 .row-arrow { color: var(--green); font-size: 1.8rem; text-align: right; }
+.shared-label {
+  display: inline-block;
+  margin-left: 7px;
+  border-radius: 999px;
+  background: var(--yellow-soft);
+  color: #796322;
+  padding: 2px 7px;
+  font-size: .62rem;
+  font-weight: 800;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+
+.invitation-list { display: grid; gap: 9px; margin: -10px 0 22px; }
+.invitation-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  border: 1px solid #c9d8bf;
+  border-radius: 13px;
+  background: #edf5e8;
+  padding: 13px 16px;
+}
+.invitation-card strong, .invitation-card span { display: block; }
+.invitation-card strong { font-size: .86rem; }
+.invitation-card span { margin-top: 3px; color: var(--muted); font-size: .73rem; }
+.invitation-actions { display: flex; gap: 5px; }
 
 .empty-state { display: grid; place-items: center; min-height: 330px; border: 1px dashed #c6cec2; border-radius: 16px; background: rgba(255, 254, 250, .55); padding: 40px; text-align: center; }
 .empty-state h3 { margin: 16px 0 6px; font-size: 1.25rem; }
@@ -190,6 +219,7 @@ dialog form { display: flex; max-height: calc(100vh - 28px); flex-direction: col
 .dialog-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid var(--line); background: #fafaf6; padding: 14px 24px; }
 .dialog-footer > div { display: flex; gap: 8px; }
 .form-section { border-bottom: 1px solid var(--line); padding: 21px 0; }
+.contract-fields { min-width: 0; margin: 0; border: 0; padding: 0; }
 .form-section:last-child { border-bottom: 0; }
 .form-section h3 { margin: 0 0 15px; font-size: .95rem; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
@@ -220,6 +250,29 @@ dialog form { display: flex; max-height: calc(100vh - 28px); flex-direction: col
 .document-row span { margin-top: 3px; color: var(--muted); font-size: .7rem; }
 .document-actions { display: flex; align-items: center; gap: 4px; }
 .empty-inline { color: var(--muted); font-size: .8rem; }
+.dialog-footer-leading { justify-content: flex-start; }
+.sharing-intro { margin: 0; color: var(--muted); font-size: .84rem; line-height: 1.55; }
+.share-invite-form { display: grid; grid-template-columns: minmax(0, 1fr) 170px auto; align-items: end; gap: 10px; }
+.sharing-list { border-top: 1px solid var(--line); padding-top: 20px; }
+.sharing-list h3 { margin: 0 0 12px; font-size: .94rem; }
+.share-person {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 11px 0;
+}
+.share-person:last-child { border-bottom: 0; }
+.share-person-identity { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.share-person-identity > div { min-width: 0; }
+.share-person strong, .share-person small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-person strong { font-size: .82rem; }
+.share-person small { margin-top: 3px; color: var(--muted); font-size: .7rem; }
+.share-avatar { display: grid; flex-shrink: 0; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--green-soft); color: var(--green-dark); font-weight: 850; }
+.share-person-actions { display: flex; flex-shrink: 0; align-items: center; gap: 5px; }
+.share-person-actions select { min-height: 34px; width: 145px; padding-block: 5px; font-size: .75rem; }
+.sharing-owner-note { max-width: 440px; margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.5; }
 
 @media (max-width: 860px) {
   .contracts-page { padding: 18px 18px 30px; }
@@ -234,6 +287,10 @@ dialog form { display: flex; max-height: calc(100vh - 28px); flex-direction: col
   .contract-row > .cost { display: none; }
   .contract-row > .deadline { grid-column: 1; margin-left: 55px; }
   .contract-row > .row-arrow { grid-column: 3; grid-row: 1 / 3; }
+  .invitation-card { grid-template-columns: auto minmax(0, 1fr); }
+  .invitation-actions { grid-column: 2; }
+  .share-invite-form { grid-template-columns: minmax(0, 1fr) 160px; }
+  .share-invite-form .button { grid-column: 1 / -1; }
 }
 
 @media (max-width: 560px) {
@@ -267,5 +324,13 @@ dialog form { display: flex; max-height: calc(100vh - 28px); flex-direction: col
   .document-row { align-items: flex-start; flex-direction: column; }
   .document-row > div { max-width: 100%; }
   .document-actions { align-self: flex-end; }
+  .share-invite-form { grid-template-columns: 1fr; }
+  .share-invite-form .button { grid-column: auto; }
+  .share-person { align-items: flex-start; flex-direction: column; }
+  .share-person-actions { width: 100%; }
+  .share-person-actions select { flex: 1; }
+  .invitation-card { grid-template-columns: 1fr; }
+  .invitation-actions { grid-column: auto; }
+  .invitation-actions .button { flex: 1; }
 }
 

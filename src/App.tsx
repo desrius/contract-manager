@@ -3,8 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 import { authClient, useSession } from "./auth";
 import { ContractForm } from "./ContractForm";
 import { SettingsDialog } from "./SettingsDialog";
+import { SharingDialog } from "./SharingDialog";
 import { billingLabels, daysUntil, deadline, formatDate, money, statusLabels } from "./format";
-import { categories, type Contract, type Settings, type Summary } from "./types";
+import { categories, type Contract, type IncomingInvitation, type Settings, type Summary } from "./types";
 
 const emptySummary: Summary = { active: 0, monthly: 0, yearly: 0, upcoming: 0, nextDeadline: null };
 
@@ -19,22 +20,27 @@ function ContractManager({ user }: { user: { name: string; email: string } }) {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<Contract | null | undefined>();
   const [showSettings, setShowSettings] = useState(false);
+  const [invitations, setInvitations] = useState<IncomingInvitation[]>([]);
+  const [sharing, setSharing] = useState<Contract | null | undefined>();
 
   async function refresh() {
     setError("");
     try {
-      const [contractResponse, summaryResponse, settingsResponse] = await Promise.all([
+      const [contractResponse, summaryResponse, settingsResponse, invitationsResponse] = await Promise.all([
         authClient.authenticatedFetch("/api/contracts"),
         authClient.authenticatedFetch("/api/summary"),
-        authClient.authenticatedFetch("/api/settings")
+        authClient.authenticatedFetch("/api/settings"),
+        authClient.authenticatedFetch("/api/invitations")
       ]);
-      if (!contractResponse.ok || !summaryResponse.ok || !settingsResponse.ok) throw new Error("Daten konnten nicht geladen werden.");
+      if (!contractResponse.ok || !summaryResponse.ok || !settingsResponse.ok || !invitationsResponse.ok) throw new Error("Daten konnten nicht geladen werden.");
       const contractPayload = await contractResponse.json() as { contracts: Contract[] };
       const summaryPayload = await summaryResponse.json() as { summary: Summary };
       const settingsPayload = await settingsResponse.json() as { settings: Settings };
+      const invitationsPayload = await invitationsResponse.json() as { invitations: IncomingInvitation[] };
       setContracts(contractPayload.contracts);
       setSummary(summaryPayload.summary);
       setSettings(settingsPayload.settings);
+      setInvitations(invitationsPayload.invitations);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Laden fehlgeschlagen.");
     } finally {
@@ -90,6 +96,19 @@ function ContractManager({ user }: { user: { name: string; email: string } }) {
     if (window.location.search) window.history.replaceState({}, "", window.location.pathname);
   }
 
+  async function respondToInvitation(invitation: IncomingInvitation, accept: boolean) {
+    setError("");
+    const action = accept ? "accept" : "decline";
+    const response = await authClient.authenticatedFetch(`/api/invitations/${invitation.id}/${action}`, { method: "POST" });
+    if (!response.ok) {
+      setError("Die Einladung konnte nicht verarbeitet werden.");
+      return;
+    }
+    setInvitations((current) => current.filter((item) => item.id !== invitation.id));
+    if (accept) await refresh();
+    if (window.location.search) window.history.replaceState({}, "", window.location.pathname);
+  }
+
   return (
     <AppShell
       appId="contracts"
@@ -107,12 +126,31 @@ function ContractManager({ user }: { user: { name: string; email: string } }) {
           </div>
           <div className="hero-actions">
             <button className="button ghost" onClick={() => settings && setShowSettings(true)}>Erinnerungen</button>
+            <button className="button secondary" onClick={() => setSharing(null)}>Alle teilen</button>
             <button className="button primary large" onClick={() => setEditing(null)}><span aria-hidden="true">＋</span> Vertrag hinzufügen</button>
           </div>
           <div className="hero-orbit" aria-hidden="true"><div /><div /><div /></div>
         </section>
 
         {error && <div className="alert error" role="alert">{error}<button className="button small" onClick={() => void refresh()}>Erneut versuchen</button></div>}
+
+        {invitations.length > 0 && (
+          <section className="invitation-list" aria-label="Offene Einladungen">
+            {invitations.map((invitation) => (
+              <article className="invitation-card" key={invitation.id}>
+                <div className="share-avatar" aria-hidden="true">{invitation.ownerName.slice(0, 1).toUpperCase()}</div>
+                <div>
+                  <strong>{invitation.ownerName} hat {invitation.contractTitle ? `„${invitation.contractTitle}“` : "alle Verträge"} mit dir geteilt.</strong>
+                  <span>{invitation.role === "editor" ? "Bearbeiten und ansehen" : "Ansehen"} · Einladung für {user.email}</span>
+                </div>
+                <div className="invitation-actions">
+                  <button className="button ghost small" onClick={() => void respondToInvitation(invitation, false)}>Ablehnen</button>
+                  <button className="button primary small" onClick={() => void respondToInvitation(invitation, true)}>Annehmen</button>
+                </div>
+              </article>
+            ))}
+          </section>
+        )}
 
         <section className="summary-grid" aria-label="Vertragsübersicht">
           <article className="summary-card"><span className="summary-icon green">V</span><div><span>Aktive Verträge</span><strong>{summary.active}</strong></div></article>
@@ -142,7 +180,13 @@ function ContractManager({ user }: { user: { name: string; email: string } }) {
                 const days = daysUntil(due);
                 return (
                   <button className="contract-row" key={contract.id} onClick={() => setEditing(contract)}>
-                    <span className="contract-identity"><span className={`contract-monogram ${contract.status}`}>{contract.title.slice(0, 1).toUpperCase()}</span><span><strong>{contract.title}</strong><small>{contract.provider} · {contract.category}</small></span></span>
+                    <span className="contract-identity">
+                      <span className={`contract-monogram ${contract.status}`}>{contract.title.slice(0, 1).toUpperCase()}</span>
+                      <span>
+                        <strong>{contract.title}{contract.accessRole !== "owner" && <span className="shared-label">Geteilt</span>}</strong>
+                        <small>{contract.provider} · {contract.category}{contract.accessRole !== "owner" ? ` · ${contract.ownerName}` : ""}</small>
+                      </span>
+                    </span>
                     <span><span className={`status-badge ${contract.status}`}>{statusLabels[contract.status]}</span></span>
                     <span className="cost"><strong>{money(contract.amount, contract.currency)}</strong><small>{billingLabels[contract.billingCycle]}</small></span>
                     <span className={days !== null && days >= 0 && days <= 30 ? "deadline urgent" : "deadline"}><strong>{formatDate(due)}</strong><small>{days === null ? (contract.autoRenew ? "Verlängert sich" : "Unbefristet") : days < 0 ? "Frist abgelaufen" : days === 0 ? "Heute" : `In ${days} Tagen`}</small></span>
@@ -160,10 +204,22 @@ function ContractManager({ user }: { user: { name: string; email: string } }) {
             </div>
           )}
         </section>
-        <footer className="page-footer"><span>Privat gespeichert und nur für dein Konto sichtbar.</span><span>{user.email}</span></footer>
+        <footer className="page-footer"><span>Privat gespeichert und nur mit berechtigten Personen geteilt.</span><span>{user.email}</span></footer>
       </main>
 
-      {editing !== undefined && <ContractForm contract={editing} onClose={closeEditor} onSaved={() => void refresh()} onDeleted={() => void refresh()} />}
+      {editing !== undefined && (
+        <ContractForm
+          contract={editing}
+          onClose={closeEditor}
+          onSaved={() => void refresh()}
+          onDeleted={() => void refresh()}
+          onShare={(contract) => {
+            setEditing(undefined);
+            setSharing(contract);
+          }}
+        />
+      )}
+      {sharing !== undefined && <SharingDialog contract={sharing} onClose={() => setSharing(undefined)} />}
       {showSettings && settings && <SettingsDialog initial={settings} onClose={() => setShowSettings(false)} />}
     </AppShell>
   );

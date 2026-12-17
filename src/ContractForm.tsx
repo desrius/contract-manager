@@ -16,17 +16,20 @@ type Props = {
   onClose: () => void;
   onSaved: (contract: Contract) => void;
   onDeleted?: (id: string) => void;
+  onShare?: (contract: Contract) => void;
 };
 
 const reminderOptions = [60, 30, 14, 7, 3, 1, 0];
 
-export function ContractForm({ contract, onClose, onSaved, onDeleted }: Props) {
+export function ContractForm({ contract, onClose, onSaved, onDeleted, onShare }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState<ContractInput>(contract ?? defaultContract());
   const [documents, setDocuments] = useState<ContractDocument[]>([]);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const canEdit = !contract || contract.accessRole !== "viewer";
+  const isOwner = !contract || contract.accessRole === "owner";
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -125,7 +128,9 @@ export function ContractForm({ contract, onClose, onSaved, onDeleted }: Props) {
       <form onSubmit={save}>
         <header className="dialog-header">
           <div>
-            <p className="eyebrow">{contract ? "Vertrag bearbeiten" : "Neuer Vertrag"}</p>
+            <p className="eyebrow">{contract
+              ? contract.accessRole === "viewer" ? "Geteilter Vertrag · Nur ansehen" : "Vertrag bearbeiten"
+              : "Neuer Vertrag"}</p>
             <h2>{contract?.title || "Alles Wichtige festhalten"}</h2>
           </div>
           <button className="icon-button" type="button" onClick={onClose} aria-label="Schließen">×</button>
@@ -133,6 +138,7 @@ export function ContractForm({ contract, onClose, onSaved, onDeleted }: Props) {
 
         <div className="dialog-scroll">
           {error && <div className="alert error" role="alert">{error}</div>}
+          <fieldset className="contract-fields" disabled={!canEdit}>
           <section className="form-section">
             <h3>Grunddaten</h3>
             <div className="form-grid">
@@ -179,19 +185,20 @@ export function ContractForm({ contract, onClose, onSaved, onDeleted }: Props) {
             <h3>Notizen</h3>
             <textarea maxLength={10_000} rows={4} value={value.notes} onChange={(event) => update("notes", event.target.value)} placeholder="Leistungen, Ansprechpartner, Besonderheiten …" />
           </section>
+          </fieldset>
 
           {contract && (
             <section className="form-section">
               <div className="section-heading">
                 <h3>Dokumente</h3>
-                <label className={`button secondary small ${uploading ? "disabled" : ""}`}>
+                {canEdit && <label className={`button secondary small ${uploading ? "disabled" : ""}`}>
                   {uploading ? "Lädt hoch …" : "Datei hinzufügen"}
                   <input hidden type="file" accept=".pdf,image/*,text/plain" disabled={uploading} onChange={(event) => {
                     const file = event.target.files?.[0];
                     if (file) void upload(file);
                     event.target.value = "";
                   }} />
-                </label>
+                </label>}
               </div>
               <p className="form-help">PDF, Bilder oder Textdateien, maximal 10 MB.</p>
               {documents.length === 0 ? <p className="empty-inline">Noch keine Dokumente vorhanden.</p> : (
@@ -201,7 +208,7 @@ export function ContractForm({ contract, onClose, onSaved, onDeleted }: Props) {
                       <div><strong>{document.fileName}</strong><span>{fileSize(document.size)} · {formatDate(document.createdAt.slice(0, 10))}</span></div>
                       <div className="document-actions">
                         <button type="button" className="button ghost small" onClick={() => void openDocument(document)}>Öffnen</button>
-                        <button type="button" className="icon-button danger-icon" aria-label={`${document.fileName} löschen`} onClick={() => void removeDocument(document.id)}>×</button>
+                        {canEdit && <button type="button" className="icon-button danger-icon" aria-label={`${document.fileName} löschen`} onClick={() => void removeDocument(document.id)}>×</button>}
                       </div>
                     </div>
                   ))}
@@ -212,10 +219,13 @@ export function ContractForm({ contract, onClose, onSaved, onDeleted }: Props) {
         </div>
 
         <footer className="dialog-footer">
-          {contract ? <button className="button danger-button" type="button" onClick={() => void removeContract()}>Löschen</button> : <span />}
+          <div className="dialog-footer-leading">
+            {contract && isOwner && <button className="button danger-button" type="button" onClick={() => void removeContract()}>Löschen</button>}
+            {contract && isOwner && onShare && <button className="button secondary" type="button" onClick={() => onShare(contract)}>Teilen</button>}
+          </div>
           <div>
-            <button className="button ghost" type="button" onClick={onClose}>Abbrechen</button>
-            <button className="button primary" type="submit" disabled={saving}>{saving ? "Speichert …" : "Vertrag speichern"}</button>
+            <button className="button ghost" type="button" onClick={onClose}>{canEdit ? "Abbrechen" : "Schließen"}</button>
+            {canEdit && <button className="button primary" type="submit" disabled={saving}>{saving ? "Speichert …" : "Vertrag speichern"}</button>}
           </div>
         </footer>
       </form>

@@ -1,8 +1,8 @@
 # Contract Manager
 
-Private Vertragsverwaltung für die IMANTAS-Plattform. Jeder angemeldete Benutzer sieht
-ausschließlich seine eigenen Verträge, Fristen und Dokumente. Anmeldung und App-Shell werden
-durch die zentralen `@desrius`-Pakete bereitgestellt.
+Private Vertragsverwaltung für die IMANTAS-Plattform. Jeder angemeldete Benutzer sieht seine
+eigenen sowie ausdrücklich mit ihm geteilten Verträge, Fristen und Dokumente. Anmeldung und
+App-Shell werden durch die zentralen `@desrius`-Pakete bereitgestellt.
 
 ## Umfang des ersten Produkts
 
@@ -12,6 +12,8 @@ durch die zentralen `@desrius`-Pakete bereitgestellt.
 - Monatliche, quartalsweise, jährliche und einmalige Kosten in EUR, USD, GBP oder CHF
 - Freie Erinnerungsabstände, globale E-Mail-Einstellungen und täglicher Versand über Resend
 - Sichere PDF-, Bild- und Textdokumente in Cloudflare R2
+- Einzel- und Sammelfreigaben mit `owner`, `editor` und `viewer`
+- E-Mail-Einladungen, Annahme, Rollenänderung und Widerruf
 - Suche, Status-/Kategoriefilter und CSV-Export
 - Responsive, deutsche Oberfläche und zentraler IMANTAS App-Shell
 
@@ -34,8 +36,10 @@ unter anderem auf:
 - Zentrale Better-Auth-Anmeldung mit kurzlebigen JWTs
 - Resend für transaktionale Reminder-E-Mails
 
-Alle Datenbankabfragen werden serverseitig mit der Plattform-Benutzer-ID eingeschränkt. Der Browser
-speichert weder Session- noch Access-Tokens im `localStorage`.
+Alle Datenbankabfragen werden serverseitig mit der Plattform-Benutzer-ID und der wirksamen
+Vertragsrolle eingeschränkt. Der Browser speichert weder Session- noch Access-Tokens im
+`localStorage`. Konzept, Berechtigungsmodell und weiterer Plan sind in
+[`SHARING.md`](SHARING.md) dokumentiert.
 
 ## Voraussetzungen
 
@@ -96,8 +100,9 @@ pnpm build
 
 ## Datenschutz
 
-Vertragsdokumente liegen in einem privaten R2-Bucket. Die API gibt ausschließlich Objekte des
-angemeldeten Benutzers aus, verwendet keine öffentlichen R2-URLs und versendet Erinnerungen nur an
-die gespeicherte Konto-/Erinnerungsadresse. Vor einem öffentlichen Start sind rechtlicher
-Datenschutzhinweis, Aufbewahrungsfristen und ein Datenexport-/Löschprozess produktseitig zu ergänzen.
+Vertragsdokumente liegen in einem privaten R2-Bucket. Die API gibt ausschließlich Objekte mit
+Eigentümer-, Sammel- oder Vertragsfreigabe aus, verwendet keine öffentlichen R2-URLs und versendet
+Erinnerungen nur an die gespeicherte Konto-/Erinnerungsadresse des Eigentümers. Vor einem
+öffentlichen Start sind automatisierte Cross-Tenant-Tests, rechtlicher Datenschutzhinweis,
+Aufbewahrungsfristen und ein Datenexport-/Löschprozess produktseitig zu ergänzen.
 

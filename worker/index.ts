@@ -6,7 +6,11 @@ import {
   categories,
   statuses,
   type Contract,
+  type ContractAccessRole,
   type ContractDocument,
+  type ContractShare,
+  type ContractShareRole,
+  type IncomingInvitation,
   type Settings,
   type Summary
 } from "../src/types";
@@ -45,6 +49,12 @@ type ContractRow = {
   reminders_enabled: number;
   created_at: string;
   updated_at: string;
+};
+
+type AccessibleContractRow = ContractRow & {
+  access_role: ContractAccessRole;
+  owner_name: string;
+  owner_email: string;
 };
 
 type DueContractRow = ContractRow & { email: string; reminder_email: string | null; user_reminders: number | null };
@@ -90,6 +100,14 @@ const settingsSchema = z.object({
   timezone: z.enum(["Europe/Berlin", "Europe/Vienna", "Europe/Zurich"])
 });
 
+const shareSchema = z.object({
+  email: z.email().max(320).transform((value) => value.trim().toLowerCase()),
+  role: z.enum(["viewer", "editor"]),
+  contractId: z.uuid().nullable().optional()
+});
+
+const shareRoleSchema = shareSchema.pick({ role: true });
+
 function verifierFor(authUrl: string) {
   const existing = verifierCache.get(authUrl);
   if (existing) return existing;
@@ -118,7 +136,7 @@ async function ensureUser(db: D1Database, user: AuthenticatedUser) {
   `).bind(user.id, user.email, user.name).run();
 }
 
-function toContract(row: ContractRow): Contract {
+function toContract(row: AccessibleContractRow): Contract {
   return {
     id: row.id,
     title: row.title,
@@ -138,6 +156,9 @@ function toContract(row: ContractRow): Contract {
     notes: row.notes,
     reminderDays: parseReminderDays(row.reminder_days),
     remindersEnabled: row.reminders_enabled === 1,
+    accessRole: row.access_role,
+    ownerName: row.owner_name,
+    ownerEmail: row.owner_email,
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
@@ -175,10 +196,52 @@ function inputValues(input: z.infer<typeof contractSchema>) {
   ];
 }
 
+function accessCondition() {
+  return `(
+    c.user_id = ?
+    OR EXISTS (
+      SELECT 1
+      FROM contract_share_invitations i
+      WHERE i.owner_id = c.user_id
+        AND i.invitee_user_id = ?
+        AND i.status = 'accepted'
+        AND (i.contract_id IS NULL OR i.contract_id = c.id)
+    )
+  )`;
+}
+
+async function findAccessibleContract(
+  db: D1Database,
+  userId: string,
+  id: string,
+  requiredRole: "viewer" | "editor" | "owner" = "viewer"
+) {
+  const row = await db.prepare(`
+    SELECT c.*, u.name AS owner_name, u.email AS owner_email,
+      CASE
+        WHEN c.user_id = ? THEN 'owner'
+        WHEN EXISTS (
+          SELECT 1 FROM contract_share_invitations i
+          WHERE i.owner_id = c.user_id
+            AND i.invitee_user_id = ?
+            AND i.status = 'accepted'
+            AND (i.contract_id IS NULL OR i.contract_id = c.id)
+            AND i.role = 'editor'
+        ) THEN 'editor'
+        ELSE 'viewer'
+      END AS access_role
+    FROM contracts c
+    JOIN users u ON u.id = c.user_id
+    WHERE c.id = ? AND ${accessCondition()}
+  `).bind(userId, userId, id, userId, userId).first<AccessibleContractRow>();
+  if (!row) return null;
+  const rank = { viewer: 0, editor: 1, owner: 2 };
+  return rank[row.access_role] >= rank[requiredRole] ? row : null;
+}
+
 async function findOwnedContract(db: D1Database, userId: string, id: string) {
-  return db.prepare("SELECT * FROM contracts WHERE id = ? AND user_id = ?")
-    .bind(id, userId)
-    .first<ContractRow>();
+  const contract = await findAccessibleContract(db, userId, id, "owner");
+  return contract;
 }
 
 function getDeadline(contract: Contract) {
@@ -216,13 +279,28 @@ function summarize(contracts: Contract[]): Summary {
 }
 
 async function listContracts(c: Context<AppEnv>) {
+  const userId = c.get("user").id;
   const result = await c.env.DB.prepare(`
-    SELECT * FROM contracts
-    WHERE user_id = ?
+    SELECT c.*, u.name AS owner_name, u.email AS owner_email,
+      CASE
+        WHEN c.user_id = ? THEN 'owner'
+        WHEN EXISTS (
+          SELECT 1 FROM contract_share_invitations i
+          WHERE i.owner_id = c.user_id
+            AND i.invitee_user_id = ?
+            AND i.status = 'accepted'
+            AND (i.contract_id IS NULL OR i.contract_id = c.id)
+            AND i.role = 'editor'
+        ) THEN 'editor'
+        ELSE 'viewer'
+      END AS access_role
+    FROM contracts c
+    JOIN users u ON u.id = c.user_id
+    WHERE ${accessCondition()}
     ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'ending' THEN 1 ELSE 2 END,
       COALESCE(cancellation_deadline, end_date, '9999-12-31') ASC,
       title ASC
-  `).bind(c.get("user").id).all<ContractRow>();
+  `).bind(userId, userId, userId, userId).all<AccessibleContractRow>();
   return result.results.map(toContract);
 }
 
@@ -262,8 +340,8 @@ app.post("/api/contracts", async (c) => {
 });
 
 app.put("/api/contracts/:id", async (c) => {
-  const existing = await findOwnedContract(c.env.DB, c.get("user").id, c.req.param("id"));
-  if (!existing) return c.json({ error: "Vertrag nicht gefunden." }, 404);
+  const existing = await findAccessibleContract(c.env.DB, c.get("user").id, c.req.param("id"), "editor");
+  if (!existing) return c.json({ error: "Vertrag nicht gefunden oder schreibgeschützt." }, 404);
   const parsed = contractSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: "Ungültige Vertragsdaten.", issues: z.treeifyError(parsed.error) }, 422);
 
@@ -273,10 +351,10 @@ app.put("/api/contracts/:id", async (c) => {
       currency = ?, billing_cycle = ?, start_date = ?, end_date = ?, cancellation_deadline = ?,
       notice_days = ?, auto_renew = ?, payment_date = ?, notes = ?, reminder_days = ?,
       reminders_enabled = ?, updated_at = ?
-    WHERE id = ? AND user_id = ?
-  `).bind(...inputValues(parsed.data), new Date().toISOString(), existing.id, c.get("user").id).run();
+    WHERE id = ?
+  `).bind(...inputValues(parsed.data), new Date().toISOString(), existing.id).run();
 
-  const updated = await findOwnedContract(c.env.DB, c.get("user").id, existing.id);
+  const updated = await findAccessibleContract(c.env.DB, c.get("user").id, existing.id);
   return c.json({ contract: updated ? toContract(updated) : null });
 });
 
@@ -292,12 +370,12 @@ app.delete("/api/contracts/:id", async (c) => {
 });
 
 app.get("/api/contracts/:id/documents", async (c) => {
-  const contract = await findOwnedContract(c.env.DB, c.get("user").id, c.req.param("id"));
+  const contract = await findAccessibleContract(c.env.DB, c.get("user").id, c.req.param("id"));
   if (!contract) return c.json({ error: "Vertrag nicht gefunden." }, 404);
   const result = await c.env.DB.prepare(`
     SELECT id, file_name, content_type, size, created_at
-    FROM documents WHERE contract_id = ? AND user_id = ? ORDER BY created_at DESC
-  `).bind(contract.id, c.get("user").id).all<{
+    FROM documents WHERE contract_id = ? ORDER BY created_at DESC
+  `).bind(contract.id).all<{
     id: string; file_name: string; content_type: string; size: number; created_at: string;
   }>();
   const documents: ContractDocument[] = result.results.map((row) => ({
@@ -311,8 +389,8 @@ app.get("/api/contracts/:id/documents", async (c) => {
 });
 
 app.post("/api/contracts/:id/documents", async (c) => {
-  const contract = await findOwnedContract(c.env.DB, c.get("user").id, c.req.param("id"));
-  if (!contract) return c.json({ error: "Vertrag nicht gefunden." }, 404);
+  const contract = await findAccessibleContract(c.env.DB, c.get("user").id, c.req.param("id"), "editor");
+  if (!contract) return c.json({ error: "Vertrag nicht gefunden oder schreibgeschützt." }, 404);
   const form = await c.req.formData();
   const file = form.get("file");
   if (!(file instanceof File)) return c.json({ error: "Keine Datei ausgewählt." }, 400);
@@ -322,7 +400,7 @@ app.post("/api/contracts/:id/documents", async (c) => {
 
   const id = crypto.randomUUID();
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-160);
-  const key = `${c.get("user").id}/${contract.id}/${id}-${safeName}`;
+  const key = `${contract.user_id}/${contract.id}/${id}-${safeName}`;
   await c.env.DOCUMENTS.put(key, file.stream(), {
     httpMetadata: { contentType: file.type },
     customMetadata: { fileName: file.name }
@@ -331,7 +409,7 @@ app.post("/api/contracts/:id/documents", async (c) => {
     await c.env.DB.prepare(`
       INSERT INTO documents (id, contract_id, user_id, file_name, content_type, size, r2_key, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(id, contract.id, c.get("user").id, file.name.slice(0, 255), file.type, file.size, key, new Date().toISOString()).run();
+    `).bind(id, contract.id, contract.user_id, file.name.slice(0, 255), file.type, file.size, key, new Date().toISOString()).run();
   } catch (error) {
     await c.env.DOCUMENTS.delete(key);
     throw error;
@@ -342,8 +420,12 @@ app.post("/api/contracts/:id/documents", async (c) => {
 });
 
 app.get("/api/documents/:id", async (c) => {
-  const row = await c.env.DB.prepare("SELECT * FROM documents WHERE id = ? AND user_id = ?")
-    .bind(c.req.param("id"), c.get("user").id)
+  const row = await c.env.DB.prepare(`
+    SELECT d.*
+    FROM documents d
+    JOIN contracts c ON c.id = d.contract_id
+    WHERE d.id = ? AND ${accessCondition()}
+  `).bind(c.req.param("id"), c.get("user").id, c.get("user").id)
     .first<{ r2_key: string; file_name: string; content_type: string }>();
   if (!row) return c.json({ error: "Dokument nicht gefunden." }, 404);
   const object = await c.env.DOCUMENTS.get(row.r2_key);
@@ -358,13 +440,229 @@ app.get("/api/documents/:id", async (c) => {
 });
 
 app.delete("/api/documents/:id", async (c) => {
-  const row = await c.env.DB.prepare("SELECT * FROM documents WHERE id = ? AND user_id = ?")
-    .bind(c.req.param("id"), c.get("user").id)
+  const row = await c.env.DB.prepare(`
+    SELECT d.r2_key
+    FROM documents d
+    JOIN contracts c ON c.id = d.contract_id
+    WHERE d.id = ?
+      AND (
+        c.user_id = ?
+        OR EXISTS (
+          SELECT 1 FROM contract_share_invitations i
+          WHERE i.owner_id = c.user_id
+            AND i.invitee_user_id = ?
+            AND i.status = 'accepted'
+            AND (i.contract_id IS NULL OR i.contract_id = c.id)
+            AND i.role = 'editor'
+        )
+      )
+  `).bind(c.req.param("id"), c.get("user").id, c.get("user").id)
     .first<{ r2_key: string }>();
   if (!row) return c.json({ error: "Dokument nicht gefunden." }, 404);
   await c.env.DOCUMENTS.delete(row.r2_key);
-  await c.env.DB.prepare("DELETE FROM documents WHERE id = ? AND user_id = ?")
-    .bind(c.req.param("id"), c.get("user").id).run();
+  await c.env.DB.prepare("DELETE FROM documents WHERE id = ?")
+    .bind(c.req.param("id")).run();
+  return c.body(null, 204);
+});
+
+function shareUrl(env: Bindings, id: string) {
+  return `${env.APP_URL.replace(/\/+$/, "")}/?invitation=${encodeURIComponent(id)}`;
+}
+
+type ShareRow = {
+  id: string;
+  contract_id: string | null;
+  invited_email: string;
+  role: ContractShareRole;
+  status: ContractShare["status"];
+  created_at: string;
+};
+
+function toShare(env: Bindings, row: ShareRow): ContractShare {
+  return {
+    id: row.id,
+    contractId: row.contract_id,
+    email: row.invited_email,
+    role: row.role,
+    status: row.status,
+    createdAt: row.created_at,
+    shareUrl: shareUrl(env, row.id)
+  };
+}
+
+async function sendSharingInvitation(env: Bindings, ownerName: string, email: string, role: ContractShareRole, scope: string, id: string) {
+  if (!env.RESEND_API_KEY) {
+    console.warn("RESEND_API_KEY is missing; sharing invitation email skipped", { invitationId: id });
+    return false;
+  }
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      from: env.REMINDER_FROM,
+      to: [email],
+      subject: `${ownerName} hat Verträge mit dir geteilt`,
+      html: `
+        <div style="font-family:Inter,Arial,sans-serif;color:#25372b;max-width:600px;margin:auto">
+          <p style="text-transform:uppercase;letter-spacing:.08em;color:#597052;font-weight:700">Vertragsmanager</p>
+          <h1 style="font-size:28px">Eine Freigabe wartet auf dich</h1>
+          <p><strong>${escapeHtml(ownerName)}</strong> hat dir ${role === "editor" ? "Bearbeitungs" : "Ansichts"}zugriff
+            auf <strong>${escapeHtml(scope)}</strong> gegeben.</p>
+          <p><a href="${shareUrl(env, id)}" style="display:inline-block;background:#385c43;color:white;padding:12px 18px;border-radius:8px;text-decoration:none">Einladung ansehen</a></p>
+          <p style="color:#6e766f;font-size:13px">Melde dich mit ${escapeHtml(email)} an, um die Einladung anzunehmen.</p>
+        </div>`
+    })
+  });
+  if (!response.ok) {
+    console.error("Sharing invitation email was rejected", { invitationId: id, status: response.status });
+    return false;
+  }
+  return true;
+}
+
+async function ownedShareScope(db: D1Database, userId: string, contractId: string | null) {
+  if (!contractId) return { valid: true, label: "alle Verträge" };
+  const contract = await db.prepare("SELECT title FROM contracts WHERE id = ? AND user_id = ?")
+    .bind(contractId, userId)
+    .first<{ title: string }>();
+  return { valid: Boolean(contract), label: contract?.title ?? "" };
+}
+
+app.get("/api/shares", async (c) => {
+  const userId = c.get("user").id;
+  const requested = c.req.query("contractId");
+  const contractId = requested || null;
+  const scope = await ownedShareScope(c.env.DB, userId, contractId);
+  if (!scope.valid) return c.json({ error: "Vertrag nicht gefunden." }, 404);
+  const result = await c.env.DB.prepare(`
+    SELECT id, contract_id, invited_email, role, status, created_at
+    FROM contract_share_invitations
+    WHERE owner_id = ?
+      AND COALESCE(contract_id, '') = COALESCE(?, '')
+      AND status IN ('pending', 'accepted')
+    ORDER BY created_at DESC
+  `).bind(userId, contractId).all<ShareRow>();
+  return c.json({ shares: result.results.map((row) => toShare(c.env, row)) });
+});
+
+app.post("/api/shares", async (c) => {
+  const parsed = shareSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Ungültige Freigabe.", issues: z.treeifyError(parsed.error) }, 422);
+  const user = c.get("user");
+  const contractId = parsed.data.contractId ?? null;
+  if (parsed.data.email === user.email.trim().toLowerCase()) {
+    return c.json({ error: "Du besitzt diese Verträge bereits." }, 422);
+  }
+  const scope = await ownedShareScope(c.env.DB, user.id, contractId);
+  if (!scope.valid) return c.json({ error: "Vertrag nicht gefunden." }, 404);
+  const existing = await c.env.DB.prepare(`
+    SELECT id FROM contract_share_invitations
+    WHERE owner_id = ?
+      AND invited_email = ?
+      AND COALESCE(contract_id, '') = COALESCE(?, '')
+      AND status IN ('pending', 'accepted')
+    LIMIT 1
+  `).bind(user.id, parsed.data.email, contractId).first();
+  if (existing) return c.json({ error: "Für diese E-Mail besteht bereits eine Freigabe." }, 409);
+
+  const id = crypto.randomUUID();
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 30 * 86_400_000).toISOString();
+  await c.env.DB.prepare(`
+    INSERT INTO contract_share_invitations (
+      id, owner_id, contract_id, invited_email, role, status, created_at, expires_at
+    ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)
+  `).bind(id, user.id, contractId, parsed.data.email, parsed.data.role, now.toISOString(), expiresAt).run();
+
+  const row: ShareRow = {
+    id,
+    contract_id: contractId,
+    invited_email: parsed.data.email,
+    role: parsed.data.role,
+    status: "pending",
+    created_at: now.toISOString()
+  };
+  let emailSent = false;
+  try {
+    emailSent = await sendSharingInvitation(c.env, user.name, parsed.data.email, parsed.data.role, scope.label, id);
+  } catch (error) {
+    console.error("Sharing invitation could not be sent", error, { invitationId: id });
+  }
+  return c.json({ share: toShare(c.env, row), emailSent }, 201);
+});
+
+app.patch("/api/shares/:id", async (c) => {
+  const parsed = shareRoleSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Ungültige Rolle." }, 422);
+  const result = await c.env.DB.prepare(`
+    UPDATE contract_share_invitations SET role = ?
+    WHERE id = ? AND owner_id = ? AND status IN ('pending', 'accepted')
+  `).bind(parsed.data.role, c.req.param("id"), c.get("user").id).run();
+  if (!result.meta.changes) return c.json({ error: "Freigabe nicht gefunden." }, 404);
+  return c.body(null, 204);
+});
+
+app.delete("/api/shares/:id", async (c) => {
+  const result = await c.env.DB.prepare(`
+    UPDATE contract_share_invitations SET status = 'revoked'
+    WHERE id = ? AND owner_id = ? AND status IN ('pending', 'accepted')
+  `).bind(c.req.param("id"), c.get("user").id).run();
+  if (!result.meta.changes) return c.json({ error: "Freigabe nicht gefunden." }, 404);
+  return c.body(null, 204);
+});
+
+app.get("/api/invitations", async (c) => {
+  const email = c.get("user").email.trim().toLowerCase();
+  const result = await c.env.DB.prepare(`
+    SELECT i.id, i.contract_id, c.title AS contract_title, u.name AS owner_name,
+      u.email AS owner_email, i.role, i.created_at, i.expires_at
+    FROM contract_share_invitations i
+    JOIN users u ON u.id = i.owner_id
+    LEFT JOIN contracts c ON c.id = i.contract_id
+    WHERE i.invited_email = ?
+      AND i.status = 'pending'
+      AND julianday(i.expires_at) > julianday(CURRENT_TIMESTAMP)
+    ORDER BY i.created_at DESC
+  `).bind(email).all<{
+    id: string; contract_id: string | null; contract_title: string | null; owner_name: string;
+    owner_email: string; role: ContractShareRole; created_at: string; expires_at: string;
+  }>();
+  const invitations: IncomingInvitation[] = result.results.map((row) => ({
+    id: row.id,
+    contractId: row.contract_id,
+    contractTitle: row.contract_title,
+    ownerName: row.owner_name,
+    ownerEmail: row.owner_email,
+    role: row.role,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at
+  }));
+  return c.json({ invitations });
+});
+
+app.post("/api/invitations/:id/accept", async (c) => {
+  const user = c.get("user");
+  const result = await c.env.DB.prepare(`
+    UPDATE contract_share_invitations
+    SET status = 'accepted', invitee_user_id = ?, accepted_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+      AND invited_email = ?
+      AND status = 'pending'
+      AND julianday(expires_at) > julianday(CURRENT_TIMESTAMP)
+  `).bind(user.id, c.req.param("id"), user.email.trim().toLowerCase()).run();
+  if (!result.meta.changes) return c.json({ error: "Einladung nicht gefunden oder abgelaufen." }, 404);
+  return c.body(null, 204);
+});
+
+app.post("/api/invitations/:id/decline", async (c) => {
+  const result = await c.env.DB.prepare(`
+    UPDATE contract_share_invitations SET status = 'declined'
+    WHERE id = ? AND invited_email = ? AND status = 'pending'
+  `).bind(c.req.param("id"), c.get("user").email.trim().toLowerCase()).run();
+  if (!result.meta.changes) return c.json({ error: "Einladung nicht gefunden." }, 404);
   return c.body(null, 204);
 });
 

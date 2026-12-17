@@ -16,6 +16,8 @@ export const billingCycles = ["monthly", "quarterly", "yearly", "once"] as const
 export type ContractCategory = (typeof categories)[number];
 export type ContractStatus = (typeof statuses)[number];
 export type BillingCycle = (typeof billingCycles)[number];
+export type ContractAccessRole = "owner" | "editor" | "viewer";
+export type ContractShareRole = Exclude<ContractAccessRole, "owner">;
 
 export type Contract = {
   id: string;
@@ -36,11 +38,17 @@ export type Contract = {
   notes: string;
   reminderDays: number[];
   remindersEnabled: boolean;
+  accessRole: ContractAccessRole;
+  ownerName: string;
+  ownerEmail: string;
   createdAt: string;
   updatedAt: string;
 };
 
-export type ContractInput = Omit<Contract, "id" | "createdAt" | "updatedAt">;
+export type ContractInput = Omit<
+  Contract,
+  "id" | "accessRole" | "ownerName" | "ownerEmail" | "createdAt" | "updatedAt"
+>;
 
 export type ContractDocument = {
   id: string;
@@ -54,6 +62,27 @@ export type Settings = {
   reminderEmail: string;
   remindersEnabled: boolean;
   timezone: string;
+};
+
+export type ContractShare = {
+  id: string;
+  contractId: string | null;
+  email: string;
+  role: ContractShareRole;
+  status: "pending" | "accepted";
+  createdAt: string;
+  shareUrl: string;
+};
+
+export type IncomingInvitation = {
+  id: string;
+  contractId: string | null;
+  contractTitle: string | null;
+  ownerName: string;
+  ownerEmail: string;
+  role: ContractShareRole;
+  createdAt: string;
+  expiresAt: string;
 };
 
 export type Summary = {
