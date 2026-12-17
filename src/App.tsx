@@ -226,13 +226,20 @@ function ContractManager({ user }: { user: { name: string; email: string } }) {
 }
 
 export function App() {
-  const { session, pending } = useSession();
+  const { session, pending, error } = useSession();
 
   useEffect(() => {
-    if (!pending && !session) window.location.assign(authClient.loginUrl());
-  }, [pending, session]);
+    if (!pending && !session && !error) window.location.replace(authClient.loginUrl());
+  }, [pending, session, error]);
 
-  if (pending || !session) return <main className="app-loading"><div className="spinner" /><p>IMANTAS-Konto wird geprüft …</p></main>;
+  if (pending || (!session && !error)) return <main className="app-loading"><div className="spinner" /><p>IMANTAS-Konto wird geprüft …</p></main>;
+  if (error) return (
+    <main className="app-loading">
+      <p>Das IMANTAS-Konto konnte nicht geprüft werden.</p>
+      <button className="button secondary" onClick={() => window.location.reload()}>Erneut versuchen</button>
+    </main>
+  );
+  if (!session) return <main className="app-loading">Weiterleitung zur Anmeldung …</main>;
   return <ContractManager user={session.user} />;
 }
 
