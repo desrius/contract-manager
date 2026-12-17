@@ -1,4 +1,4 @@
-# Vertragsmanager
+# Contract Manager
 
 Private Vertragsverwaltung für die IMANTAS-Plattform. Jeder angemeldete Benutzer sieht
 ausschließlich seine eigenen Verträge, Fristen und Dokumente. Anmeldung und App-Shell werden
@@ -15,7 +15,7 @@ durch die zentralen `@desrius`-Pakete bereitgestellt.
 - Suche, Status-/Kategoriefilter und CSV-Export
 - Responsive, deutsche Oberfläche und zentraler IMANTAS App-Shell
 
-Das entspricht dem etablierten Kern moderner Vertragsmanager: zentrales Repository, Suche,
+Das entspricht dem etablierten Kern moderner Contract Manager: zentrales Repository, Suche,
 Kosten- und Statusübersicht, Laufzeit- und Kündigungsdaten, Dokumente sowie automatische
 Erinnerungen vor echten Kündigungsfristen. Die Produktrecherche vom 16. Dezember 2026 beruht
 unter anderem auf:
@@ -56,8 +56,8 @@ cp .dev.vars.example .dev.vars
 Cloudflare-Ressourcen lokal benennen bzw. zuerst anlegen:
 
 ```bash
-pnpm exec wrangler d1 create vertragsmanager-db
-pnpm exec wrangler r2 bucket create vertragsmanager-documents
+pnpm exec wrangler d1 create contract-manager-db
+pnpm exec wrangler r2 bucket create contract-manager-documents
 pnpm db:migrate
 ```
 

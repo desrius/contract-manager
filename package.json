@@ -1,5 +1,5 @@
 {
-  "name": "vertragsmanager",
+  "name": "contract-manager",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,8 +9,8 @@
     "dev:worker": "wrangler dev --local",
     "build": "tsc -p tsconfig.web.json && vite build",
     "typecheck": "tsc -p tsconfig.web.json && tsc -p tsconfig.worker.json",
-    "db:migrate": "wrangler d1 migrations apply vertragsmanager-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply vertragsmanager-db --remote",
+    "db:migrate": "wrangler d1 migrations apply contract-manager-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply contract-manager-db --remote",
     "deploy": "pnpm build && wrangler deploy"
   },
   "dependencies": {

@@ -1,4 +1,4 @@
-name = "vertragsmanager"
+name = "contract-manager"
 main = "worker/index.ts"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
@@ -15,13 +15,13 @@ not_found_handling = "single-page-application"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "vertragsmanager-db"
+database_name = "contract-manager-db"
 database_id = "replace-with-your-d1-database-id"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
 binding = "DOCUMENTS"
-bucket_name = "vertragsmanager-documents"
+bucket_name = "contract-manager-documents"
 
 [triggers]
 crons = ["0 7 * * *"]
