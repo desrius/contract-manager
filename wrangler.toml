@@ -16,7 +16,7 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "contract-manager-db"
-database_id = "replace-with-your-d1-database-id"
+database_id = "702ac08c-5347-4a6b-95f9-1f0b13c4a30a"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
