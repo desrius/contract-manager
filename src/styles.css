@@ -21,6 +21,51 @@
   text-rendering: optimizeLegibility;
 }
 
+html[data-imantas-theme="dark"] {
+  color-scheme: dark;
+  --imantas-paper: #111715;
+  --imantas-surface: #1b2420;
+  --imantas-ink: #f0f3ef;
+  --imantas-muted: #aab6af;
+  --imantas-line: #35433d;
+  --imantas-green: #86c3a2;
+  --imantas-green-dark: #a4d9b8;
+  --imantas-header: #1b2420f5;
+  --paper: #111715;
+  --surface: #1b2420;
+  --surface-soft: #24302a;
+  --ink: #f0f3ef;
+  --muted: #aab6af;
+  --line: #35433d;
+  --green: #86c3a2;
+  --green-dark: #b5e3c6;
+  --green-soft: #263b2d;
+  --orange: #e99c65;
+  --orange-soft: #493425;
+  --yellow: #e4c45f;
+  --yellow-soft: #483f21;
+  --danger: #ffaaa1;
+  --danger-soft: #4c2927;
+  --shadow: rgb(0 0 0 / 28%);
+}
+
+html[data-imantas-theme="dark"] .hero { background: #203328; }
+html[data-imantas-theme="dark"] .hero > div:first-child > p:last-child { color: #b8c8bd; }
+html[data-imantas-theme="dark"] .hero-orbit div:first-child { background: #2f4b3a; }
+html[data-imantas-theme="dark"] .hero-orbit div:nth-child(2) { border-color: #375442; }
+html[data-imantas-theme="dark"] :is(.table-head, .dialog-footer) { background: #202b25; }
+html[data-imantas-theme="dark"] :is(.contract-row, .invitation-card, .alert) { border-color: var(--line); }
+html[data-imantas-theme="dark"] .contract-row:hover { background: #222e27; }
+html[data-imantas-theme="dark"] :is(.contract-monogram.cancelled, .contract-monogram.expired, .status-badge.expired) { background: #303a35; color: #b7c2bc; }
+html[data-imantas-theme="dark"] :is(.status-badge.ending, .shared-label, .empty-illustration span:last-child) { color: #f1d18b; }
+html[data-imantas-theme="dark"] .invitation-card { background: #26382b; }
+html[data-imantas-theme="dark"] .empty-state { border-color: var(--line); background: rgb(27 36 32 / 65%); }
+html[data-imantas-theme="dark"] .empty-illustration span { border-color: var(--line); }
+html[data-imantas-theme="dark"] .alert.error { border-color: #75433f; color: #ffc0b9; }
+html[data-imantas-theme="dark"] .button.ghost:hover { background: rgb(255 255 255 / 7%); }
+html[data-imantas-theme="dark"] .button.primary:hover { background: #7bad91; color: #102019; }
+html[data-imantas-theme="dark"] .button.secondary:hover { background: #304a37; }
+
 * { box-sizing: border-box; }
 html, body, #root { min-height: 100%; margin: 0; max-width: 100%; }
 html { scroll-behavior: smooth; }

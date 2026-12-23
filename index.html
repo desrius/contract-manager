@@ -10,6 +10,19 @@
         var t = c ? c.slice(15) : null;
         try { t = t || localStorage.getItem("imantas-theme"); } catch (error) {}
         document.documentElement.dataset.imantasTheme = t === "dark" || t === "light" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.querySelector('meta[name="color-scheme"]').content = document.documentElement.dataset.imantasTheme;
+        document.addEventListener("pointerdown", function (event) {
+          document.querySelectorAll(".imantas-settings[open], .account-menu[open]").forEach(function (details) {
+            if (!details.contains(event.target)) details.open = false;
+          });
+        });
+        document.addEventListener("keydown", function (event) {
+          if (event.key !== "Escape") return;
+          document.querySelectorAll(".imantas-settings[open], .account-menu[open]").forEach(function (details) {
+            details.open = false;
+            details.querySelector("summary").focus();
+          });
+        });
       }());
     </script>
     <meta name="theme-color" content="#f3f0e8" />
