@@ -3,6 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      (function () {
+        var c = document.cookie.split("; ").find(function (item) { return item.startsWith("imantas-theme="); });
+        var t = c ? c.slice(15) : null;
+        try { t = t || localStorage.getItem("imantas-theme"); } catch (error) {}
+        document.documentElement.dataset.imantasTheme = t === "dark" || t === "light" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }());
+    </script>
     <meta name="theme-color" content="#f3f0e8" />
     <meta name="description" content="Verträge, Kosten und Kündigungsfristen an einem sicheren Ort verwalten." />
     <title>Vertragsmanager · IMANTAS</title>
