@@ -21,6 +21,63 @@ type Props = {
 
 const reminderOptions = [60, 30, 14, 7, 3, 1, 0];
 
+function NumberField({
+  value,
+  onValueChange,
+  min,
+  max,
+  nullable = false,
+  ...props
+}: {
+  value: number | null;
+  onValueChange: (value: number | null) => void;
+  min?: number;
+  max?: number;
+  nullable?: boolean;
+  required?: boolean;
+  placeholder?: string;
+}) {
+  const format = (next: number | null) => next === null || next === 0 ? "" : String(next).replace(".", ",");
+  const [draft, setDraft] = useState(format(value));
+  const focused = useRef(false);
+
+  useEffect(() => {
+    if (!focused.current) setDraft(format(value));
+  }, [value]);
+
+  return (
+    <input
+      {...props}
+      type="text"
+      inputMode="decimal"
+      pattern="[0-9]*[.,]?[0-9]*"
+      value={draft}
+      onFocus={() => { focused.current = true; }}
+      onBlur={() => {
+        focused.current = false;
+        let next = draft === "" ? (nullable ? null : 0) : Number(draft.replace(",", "."));
+        if (next !== null && Number.isFinite(next)) {
+          if (min !== undefined) next = Math.max(min, next);
+          if (max !== undefined) next = Math.min(max, next);
+          onValueChange(next);
+          setDraft(format(next));
+        } else {
+          onValueChange(nullable ? null : 0);
+          setDraft("");
+        }
+      }}
+      onChange={(event) => {
+        const next = event.target.value;
+        if (next !== "" && !/^\d*(?:[.,]\d*)?$/.test(next)) return;
+        setDraft(next);
+        const parsed = Number(next.replace(",", "."));
+        if (next === "") onValueChange(nullable ? null : 0);
+        else if (Number.isFinite(parsed)) onValueChange(parsed);
+      }}
+    />
+  );
+}
+
 export function ContractForm({ contract, onClose, onSaved, onDeleted, onShare }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState<ContractInput>(contract ?? defaultContract());
@@ -153,10 +210,10 @@ export function ContractForm({ contract, onClose, onSaved, onDeleted, onShare }:
           <section className="form-section">
             <h3>Kosten & Zahlung</h3>
             <div className="form-grid">
-              <label><span>Betrag</span><input required min="0" step="0.01" type="number" value={value.amount} onChange={(event) => update("amount", Number(event.target.value))} /></label>
+              <label><span>Betrag</span><NumberField required min={0} value={value.amount} onValueChange={(next) => update("amount", next ?? 0)} /></label>
               <label><span>Währung</span><select value={value.currency} onChange={(event) => update("currency", event.target.value)}><option>EUR</option><option>USD</option><option>GBP</option><option>CHF</option></select></label>
               <label><span>Abrechnung</span><select value={value.billingCycle} onChange={(event) => update("billingCycle", event.target.value as ContractInput["billingCycle"])}>{billingCycles.map((cycle) => <option key={cycle} value={cycle}>{billingLabels[cycle]}</option>)}</select></label>
-              <label><span>Zahlungstag</span><input min="1" max="31" type="number" value={value.paymentDate ?? ""} placeholder="Optional" onChange={(event) => update("paymentDate", event.target.value ? Number(event.target.value) : null)} /></label>
+              <label><span>Zahlungstag</span><NumberField min={1} max={31} nullable value={value.paymentDate} placeholder="Optional" onValueChange={(next) => update("paymentDate", next)} /></label>
             </div>
           </section>
 
@@ -166,7 +223,7 @@ export function ContractForm({ contract, onClose, onSaved, onDeleted, onShare }:
               <label><span>Vertragsbeginn</span><input required type="date" value={value.startDate} onChange={(event) => update("startDate", event.target.value)} /></label>
               <label><span>Ende / nächste Verlängerung</span><input type="date" value={value.endDate ?? ""} onChange={(event) => update("endDate", event.target.value || null)} /></label>
               <label><span>Kündigungsfrist (Datum)</span><input type="date" value={value.cancellationDeadline ?? ""} onChange={(event) => update("cancellationDeadline", event.target.value || null)} /></label>
-              <label><span>Kündigungsfrist in Tagen</span><input min="0" max="3650" type="number" value={value.noticeDays} onChange={(event) => update("noticeDays", Number(event.target.value))} /></label>
+              <label><span>Kündigungsfrist in Tagen</span><NumberField min={0} max={3650} value={value.noticeDays} onValueChange={(next) => update("noticeDays", next ?? 0)} /></label>
             </div>
             <label className="check-row"><input type="checkbox" checked={value.autoRenew} onChange={(event) => update("autoRenew", event.target.checked)} /><span>Automatische Verlängerung</span></label>
           </section>
